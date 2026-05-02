@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自选股持仓分析器 - Hermes 智能体</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0a0a0f;
+      --bg-secondary: #13131f;
+      --bg-card: #1a1a2e;
+      --bg-hover: #242442;
+      --border-color: #2a2a4a;
+      --text-primary: #e8e8f0;
+      --text-secondary: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-glow: rgba(59,130,246,0.3);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --radius: 12px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    .app-container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+      padding: 16px 0;
+    }
+
+    header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--accent), #8b5cf6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    /* Config Toggle */
+    .config-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin-bottom: 16px;
+      padding: 8px;
+      border-radius: var(--radius);
+      transition: all 0.2s;
+    }
+
+    .config-toggle:hover { color: var(--text-primary); background: var(--bg-card); }
+    .config-toggle svg { width: 16px; height: 16px; transition: transform 0.3s; }
+    .config-toggle.open svg { transform: rotate(180deg); }
+
+    /* Config Panel */
+    .config-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+      display: none;
+      animation: slideDown 0.3s ease;
+    }
+
+    .config-panel.open { display: block; }
+
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .config-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group.full-width { grid-column: 1 / -1; }
+
+    .form-group label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .form-group input,
+    .form-group textarea,
+    .form-group select {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .form-group input:focus,
+    .form-group textarea:focus,
+    .form-group select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .form-group textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .form-hint {
+      font-size: 12px;
+      color: var(--text-secondary);
+      opacity: 0.7;
+    }
+
+    .input-with-toggle {
+      position: relative;
+    }
+    .input-with-toggle input {
+      width: 100%;
+      padding-right: 40px;
+    }
+    .toggle-visibility {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+      color: var(--text-secondary);
+      opacity: 0.7;
+      transition: opacity 0.2s;
+    }
+    .toggle-visibility:hover {
+      opacity: 1;
+    }
+
+    .config-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      justify-content: flex-end;
+    }
+
+    /* Health Check */
+    .health-check {
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--bg-primary);
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+    }
+
+    .health-check-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .health-check-header h4 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .health-check-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .health-check-btn:hover {
+      border-color: var(--accent);
+      background: var(--bg-hover);
+    }
+
+    .health-check-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .health-check-btn .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+    }
+
+    .health-check-btn .dot.ok { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .health-check-btn .dot.warn { background: var(--warning); box-shadow: 0 0 6px var(--warning); }
+    .health-check-btn .dot.err { background: var(--error); box-shadow: 0 0 6px var(--error); }
+
+    .health-results {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .health-results.open { display: flex; animation: slideDown 0.3s ease; }
+
+    .health-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      background: var(--bg-card);
+    }
+
+    .health-item .status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .health-item .status.ok { background: var(--success); }
+    .health-item .status.warn { background: var(--warning); }
+    .health-item .status.err { background: var(--error); }
+
+    .health-item .label { color: var(--text-secondary); }
+    .health-item .msg { color: var(--text-primary); margin-left: auto; text-align: right; }
+
+    .health-summary {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      padding-left: 18px;
+    }
+
+    /* Upload Section */
+    .upload-section { margin-bottom: 24px; }
+
+    .drop-zone {
+      border: 2px dashed var(--border-color);
+      border-radius: var(--radius);
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: var(--bg-card);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .drop-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, var(--accent-glow), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: var(--bg-hover);
+    }
+
+    .drop-zone:hover::before,
+    .drop-zone.dragover::before { opacity: 1; }
+
+    .drop-zone-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    .drop-zone .icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 16px;
+      color: var(--accent);
+    }
+
+    .drop-zone h3 {
+      font-size: 18px;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .drop-zone p {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .drop-zone .shortcut {
+      display: inline-block;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 8px;
+    }
+
+    /* Preview Section */
+    .preview-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+      display: none;
+    }
+
+    .preview-section.active { display: block; animation: slideDown 0.3s ease; }
+
+    .preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .preview-header h3 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .preview-item {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      aspect-ratio: 1;
+      background: var(--bg-primary);
+    }
+
+    .preview-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .preview-item .remove {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      background: rgba(239,68,68,0.9);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .preview-item:hover .remove { opacity: 1; }
+
+    /* Mode Selector */
+    .mode-selector {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 20px;
+      padding: 16px;
+      background: var(--bg-primary);
+      border-radius: 8px;
+    }
+
+    .mode-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 6px;
+      transition: background 0.2s;
+    }
+
+    .mode-option:hover { background: var(--bg-hover); }
+
+    .mode-option input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .mode-option .mode-label {
+      font-size: 14px;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .mode-option .mode-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .analyze-btn {
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(90deg, var(--accent), #6366f1);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .analyze-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px var(--accent-glow);
+    }
+
+    .analyze-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .analyze-btn .spinner {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Result Section */
+    .result-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: none;
+    }
+
+    .result-section.active { display: block; animation: slideDown 0.3s ease; }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .result-header h3 {
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .result-header .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulse 2s infinite;
+    }
+
+    .result-header .status-dot.done { animation: none; background: var(--success); }
+    .result-header .status-dot.error { animation: none; background: var(--error); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .result-content {
+      font-size: 14px;
+      line-height: 1.8;
+      color: var(--text-primary);
+    }
+
+    .result-content h1, .result-content h2, .result-content h3 {
+      margin: 16px 0 8px;
+      font-weight: 600;
+    }
+
+    .result-content h1 { font-size: 20px; }
+    .result-content h2 { font-size: 18px; }
+    .result-content h3 { font-size: 16px; }
+
+    .result-content p { margin-bottom: 12px; }
+
+    .result-content code {
+      background: var(--bg-primary);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'SF Mono', Monaco, monospace;
+      font-size: 12px;
+    }
+
+    .result-content pre {
+      background: var(--bg-primary);
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+
+    .result-content pre code { padding: 0; background: none; }
+
+    .result-content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+
+    .result-content th,
+    .result-content td {
+      border: 1px solid var(--border-color);
+      padding: 8px 12px;
+      text-align: left;
+    }
+
+    .result-content th {
+      background: var(--bg-primary);
+      font-weight: 600;
+    }
+
+    .result-content blockquote {
+      border-left: 3px solid var(--accent);
+      padding-left: 12px;
+      margin: 12px 0;
+      color: var(--text-secondary);
+    }
+
+    .result-content ul, .result-content ol {
+      margin: 8px 0 8px 20px;
+    }
+
+    .result-content li { margin-bottom: 4px; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 14px;
+      box-shadow: var(--shadow);
+      z-index: 1000;
+      opacity: 0;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .toast.success { border-color: var(--success); }
+    .toast.error { border-color: var(--error); }
+
+    /* Loading overlay for OCR */
+    .ocr-loading {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,0.8);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .ocr-loading.active { display: flex; }
+
+    .ocr-loading .spinner-big {
+      width: 48px;
+      height: 48px;
+      border: 3px solid var(--border-color);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    .ocr-loading p { color: var(--text-secondary); font-size: 14px; }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 24px;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    /* 分析风格选择器 */
+    .style-selector-section {
+      margin-bottom: 20px;
+    }
+
+    .style-category {
+      margin-bottom: 14px;
+    }
+
+    .style-category-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .style-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .style-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 13px;
+      border-radius: 20px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.18s;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .style-pill:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .style-pill input[type="radio"] { display: none; }
+
+    .style-pill:has(input:checked) {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    .style-pill.disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .style-count-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .style-count-bar .label {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .style-count-badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      transition: all 0.2s;
+    }
+
+    .style-count-badge.multi {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(59,130,246,0.1);
+    }
+
+    /* file:// 协议警告横幅 */
+    .file-protocol-banner {
+      background: rgba(245,158,11,0.12);
+      border: 1px solid var(--warning);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: var(--warning);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.5;
+    }
+    .file-protocol-banner code {
+      background: rgba(245,158,11,0.2);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header>
+      <h1>自选股持仓分析器</h1>
+      <p>截图上传 → AI 识别 → 智能体分析 — 让 Hermes 帮你盘点仓位</p>
+    </header>
+
+    <!-- file:// 协议警告横幅（JS 检测后显示） -->
+    <div class="file-protocol-banner" id="file-protocol-banner" style="display:none">
+      <strong>⚠️ 直接打开文件模式（file://）</strong>
+      <span>API 地址已自动切换为 <code>http://localhost:8642</code>（直连 Hermes Gateway）。若分析时出现 CORS 跨域错误，请改用：<code>python3 serve.py</code> 启动本地服务器后访问 <code>http://localhost:8080</code>。</span>
+    </div>
+
+    <!-- Config Toggle -->
+    <div class="config-toggle" id="config-toggle">
+      <span>⛯️ 配置 Hermes API</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </div>
+
+    <!-- Config Panel -->
+    <div class="config-panel" id="config-panel">
+      <div class="config-grid">
+        <div class="form-group">
+          <label>API 地址</label>
+          <input type="text" id="api-url" placeholder="/api" value="/api">
+          <span class="form-hint">通过本地代理访问，无需修改</span>
+        </div>
+        <div class="form-group">
+          <label>API Key</label>
+          <div class="input-with-toggle">
+            <input type="password" id="api-key" placeholder="hermes-workspace-local" value="hermes-workspace-local">
+            <button class="toggle-visibility" onclick="toggleKeyVisibility()" title="显示/隐藏">&#x1F441;</button>
+          </div>
+          <span class="form-hint">本地部署默认 Key，一般无需修改</span>
+        </div>
+        <div class="form-group">
+          <label>模型名称</label>
+          <input type="text" id="model-name" placeholder="如: gpt-4o, claude-sonnet-4" value="">
+          <span class="form-hint">留空则走 Hermes 默认模型</span>
+        </div>
+        <div class="form-group full-width">
+          <label>系统提示词（System Prompt）</label>
+          <textarea id="system-prompt" placeholder="自定义智能体的角色定义和分析框架...">你是一位资深证券投研分析师，擅长A股市场的仓位管理和个股研究。请根据用户提供的持仓截图信息，分析以下维度：
+1. 整体仓位结构评估（集中度、行业分布、大小盘配置）
+2. 各个股的风险收益比例
+3. 明显的仓位风险点（如单一股票过度集中、行业贫痩等）
+4. 优化建议（分散策略、加仓减仓方向、停损策略等）
+注意：不提供具体买入/卖出/止损价格建议，只做仓位管理层面的专业分析。</textarea>
+        </div>
+      </div>
+      <div class="config-actions">
+        <button class="icon-btn" id="reset-config">重置默认</button>
+        <button class="icon-btn" id="save-config" style="background: var(--accent); color: white; border-color: var(--accent);">保存配置</button>
+      </div>
+
+      <!-- Health Check -->
+      <div class="health-check">
+        <div class="health-check-header">
+          <h4>📊 环境检测</h4>
+          <button class="health-check-btn" id="health-check-btn">
+            <span class="dot" id="health-dot"></span>
+            <span id="health-btn-text">检测连接</span>
+          </button>
+        </div>
+        <div class="health-results" id="health-results">
+          <div class="health-item" id="h-conn">
+            <span class="status" id="h-conn-s"></span>
+            <span class="label">API 连通</span>
+            <span class="msg" id="h-conn-m">等待检测...</span>
+          </div>
+          <div class="health-item" id="h-auth">
+            <span class="status" id="h-auth-s"></span>
+            <span class="label">认证状态</span>
+            <span class="msg" id="h-auth-m">等待检测...</span>
+          </div>
+          <div class="health-item" id="h-cors">
+            <span class="status" id="h-cors-s"></span>
+            <span class="label">CORS 配置</span>
+            <span class="msg" id="h-cors-m">等待检测...</span>
+          </div>
+          <div class="health-item" id="h-vision">
+            <span class="status" id="h-vision-s"></span>
+            <span class="label">Vision 支持</span>
+            <span class="msg" id="h-vision-m">等待检测...</span>
+          </div>
+          <div class="health-summary" id="health-summary"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload Section -->
+    <div class="upload-section">
+      <div class="drop-zone" id="drop-zone">
+        <div class="drop-zone-content">
+          <div class="icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+          </div>
+          <h3>上传自选股截图</h3>
+          <p>支持拖拽文件、点击选择、或截图后按 Ctrl+V 粘贴</p>
+          <span class="shortcut">Ctrl + V 粘贴截图</span>
+        </div>
+        <input type="file" id="file-input" accept="image/*" multiple hidden>
+      </div>
+    </div>
+
+    <!-- Preview Section -->
+    <div class="preview-section" id="preview-section">
+      <div class="preview-header">
+        <h3>🖼️ 已选图片 (<span id="img-count">0</span>)</h3>
+        <button class="icon-btn" id="clear-all">清空全部</button>
+      </div>
+      <div class="preview-grid" id="preview-grid"></div>
+
+      <!-- 分析风格选择 -->
+      <div class="style-selector-section">
+        <div class="style-count-bar">
+          <span class="label">分析视角（可多选，最多 3 位）</span>
+          <span class="style-count-badge" id="style-count-badge">已选 1 / 3</span>
+        </div>
+
+        <div class="style-category">
+          <div class="style-category-title">📊 标准分析</div>
+          <div class="style-pills">
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="default" checked><span>平衡</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="conservative"><span>保守</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="aggressive"><span>进取</span></label>
+          </div>
+        </div>
+
+        <div class="style-category">
+          <div class="style-category-title">🇨🇳 华人大师</div>
+          <div class="style-pills">
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="duan"><span>段永平</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="lilu"><span>李录</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="guan"><span>管我财</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="ludingong"><span>超级鹿鼎公</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="sanhuyi"><span>散户乙</span></label>
+          </div>
+        </div>
+
+        <div class="style-category">
+          <div class="style-category-title">🌍 欧美大师</div>
+          <div class="style-pills">
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="graham"><span>格雷厄姆</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="fisher"><span>费雪</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="buffett"><span>巴菲特</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="munger"><span>芒格</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="lynch"><span>林奇</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="soros"><span>索罗斯</span></label>
+            <label class="style-pill"><input type="checkbox" name="analysis-style" value="schloss"><span>施洛斯</span></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分析模式 -->
+      <div class="mode-selector">
+        <label class="mode-option">
+          <input type="radio" name="mode" value="ocr" checked>
+          <div>
+            <span class="mode-label">📝 文本模式（OCR 提取后分析）</span>
+            <span class="mode-desc">先在浏览器内用 OCR 提取图中文字，再把文本传给 Hermes 分析。适合任何模型，但首次加载 OCR 引擎可能需要几十秒。</span>
+          </div>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="vision">
+          <div>
+            <span class="mode-label">🔍 智能模式（直接传图）</span>
+            <span class="mode-desc">将截图直接传给 Hermes，由多模态模型自动识别和分析。需要你的 Hermes 配置了支持 vision 的模型（如 GPT-4o、Claude 3、Gemini）。</span>
+          </div>
+        </label>
+      </div>
+
+      <button class="analyze-btn" id="analyze-btn">
+        🚀 开始仓位分析
+      </button>
+    </div>
+
+    <!-- Result Section -->
+    <div class="result-section" id="result-section">
+      <div class="result-header">
+        <h3><span class="status-dot" id="status-dot"></span> 分析结果</h3>
+        <div class="result-actions">
+          <button class="icon-btn" id="copy-result">📋 复制</button>
+          <button class="icon-btn" id="save-md">📝 保存 Markdown</button>
+          <button class="icon-btn" id="save-image">🖼️ 生成长图</button>
+        </div>
+      </div>
+      <div class="result-content" id="result-content"></div>
+    </div>
+
+    <footer>
+      <p>Powered by Hermes Agent · 所有分析仅供参考，不构成投资建议</p>
+    </footer>
+  </div>
+
+  <!-- OCR Loading Overlay -->
+  <div class="ocr-loading" id="ocr-loading">
+    <div class="spinner-big"></div>
+    <p>正在识别图片文字，请稍候...</p>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ==================== State ====================
+    let uploadedImages = []; // { id, file, dataUrl, ocrText }
+    let isAnalyzing = false;
+    let tesseractLoaded = false;
+    let tesseractWorker = null;
+
+    // ==================== DOM Elements ====================
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewSection = document.getElementById('preview-section');
+    const previewGrid = document.getElementById('preview-grid');
+    const imgCount = document.getElementById('img-count');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const resultSection = document.getElementById('result-section');
+    const resultContent = document.getElementById('result-content');
+    const statusDot = document.getElementById('status-dot');
+    const configToggle = document.getElementById('config-toggle');
+    const configPanel = document.getElementById('config-panel');
+    const ocrLoading = document.getElementById('ocr-loading');
+    const toast = document.getElementById('toast');
+
+    // ==================== Config ====================
+    const MASTER_NAMES = {
+      default: '标准（平衡）', conservative: '保守型', aggressive: '进取型',
+      sanhuyi: '散户乙', duan: '段永平', lilu: '李录', guan: '管我财', ludingong: '超级鹿鼎公',
+      graham: '格雷厄姆', fisher: '费雪', buffett: '巴菲特', munger: '芒格',
+      lynch: '林奇', soros: '索罗斯', schloss: '施洛斯'
+    };
+
+    function setAnalysisStyles(values) {
+      const arr = Array.isArray(values) ? values.slice(0, 3) : [values];
+      document.querySelectorAll('input[name="analysis-style"]').forEach(cb => {
+        cb.checked = arr.includes(cb.value);
+      });
+      updateStyleCount();
+    }
+
+    function updateStyleCount() {
+      const checked = document.querySelectorAll('input[name="analysis-style"]:checked');
+      const count = checked.length;
+      const badge = document.getElementById('style-count-badge');
+      if (badge) {
+        badge.textContent = `已选 ${count} / 3`;
+        badge.className = 'style-count-badge' + (count > 1 ? ' multi' : '');
+      }
+      document.querySelectorAll('input[name="analysis-style"]').forEach(cb => {
+        const pill = cb.closest('.style-pill');
+        if (!cb.checked && count >= 3) pill.classList.add('disabled');
+        else pill.classList.remove('disabled');
+      });
+    }
+
+    // checkbox 选择逻辑
+    document.querySelectorAll('input[name="analysis-style"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const checked = document.querySelectorAll('input[name="analysis-style"]:checked');
+        if (checked.length > 3) { cb.checked = false; return; }
+        if (checked.length === 0) { cb.checked = true; } // 至少保留1个
+        updateStyleCount();
+      });
+    });
+    function toggleKeyVisibility() {
+      const input = document.getElementById('api-key');
+      const btn = document.querySelector('.toggle-visibility');
+      if (input.type === 'password') {
+        input.type = 'text';
+        btn.textContent = '\u{1F648}';
+        btn.title = '隐藏';
+      } else {
+        input.type = 'password';
+        btn.textContent = '\u{1F441}';
+        btn.title = '显示';
+      }
+    }
+
+    function loadConfig() {
+      const isFileProtocol = window.location.protocol === 'file:';
+      const defaultApiUrl = isFileProtocol ? 'http://localhost:8642' : '/api';
+
+      // 使用 v2 key，强制忽略所有旧配置
+      const saved = localStorage.getItem('hermes-stock-config-v2');
+      if (saved) {
+        const cfg = JSON.parse(saved);
+        document.getElementById('api-url').value = cfg.apiUrl || defaultApiUrl;
+        document.getElementById('api-key').value = cfg.apiKey || 'hermes-workspace-local';
+        document.getElementById('model-name').value = cfg.model || '';
+        setAnalysisStyles(cfg.styles || (cfg.style ? [cfg.style] : ['default']));
+        document.getElementById('system-prompt').value = cfg.systemPrompt || document.getElementById('system-prompt').value;
+      } else {
+        document.getElementById('api-url').value = defaultApiUrl;
+        document.getElementById('api-key').value = 'hermes-workspace-local';
+      }
+
+      if (isFileProtocol) {
+        document.getElementById('file-protocol-banner').style.display = 'flex';
+        const hint = document.querySelector('#api-url ~ .form-hint');
+        if (hint) hint.textContent = '直连模式，直接访问 Hermes Gateway（已自动切换）';
+      }
+    }
+
+    function saveConfig() {
+      const cfg = {
+        apiUrl: document.getElementById('api-url').value.trim(),
+        apiKey: document.getElementById('api-key').value.trim(),
+        model: document.getElementById('model-name').value.trim(),
+        styles: Array.from(document.querySelectorAll('input[name="analysis-style"]:checked')).map(el => el.value),
+        systemPrompt: document.getElementById('system-prompt').value.trim()
+      };
+      localStorage.setItem('hermes-stock-config-v2', JSON.stringify(cfg));
+      showToast('✅ 配置已保存到本地', 'success');
+    }
+
+    function resetConfig() {
+      document.getElementById('api-url').value = window.location.protocol === 'file:' ? 'http://localhost:8642' : '/api';
+      document.getElementById('api-key').value = 'hermes-workspace-local';
+      document.getElementById('model-name').value = '';
+      setAnalysisStyles(['default']);
+      document.getElementById('system-prompt').value = `你是一位资深证券投研分析师，擅长A股市场的仓位管理和个股研究。请根据用户提供的持仓截图信息，分析以下维度：
+1. 整体仓位结构评估（集中度、行业分布、大小盘配置）
+2. 各个股的风险收益比例
+3. 明显的仓位风险点（如单一股票过度集中、行业贫瘀等）
+4. 优化建议（分散策略、加仓减仓方向、停损策略等）
+注意：不提供具体买入/卖出/止损价格建议，只做仓位管理层面的专业分析。`;
+      saveConfig();
+    }
+
+    // ==================== Upload Handlers ====================
+    function handleFiles(files) {
+      const imageFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+      if (imageFiles.length === 0) {
+        showToast('请上传图片文件', 'error');
+        return;
+      }
+
+      imageFiles.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = {
+            id: Date.now() + Math.random().toString(36).slice(2),
+            file: file,
+            dataUrl: e.target.result,
+            ocrText: null
+          };
+          uploadedImages.push(img);
+          renderPreviews();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderPreviews() {
+      previewGrid.innerHTML = '';
+      imgCount.textContent = uploadedImages.length;
+
+      uploadedImages.forEach(img => {
+        const div = document.createElement('div');
+        div.className = 'preview-item';
+        div.innerHTML = `
+          <img src="${img.dataUrl}" alt="preview">
+          <button class="remove" data-id="${img.id}">&times;</button>
+        `;
+        previewGrid.appendChild(div);
+      });
+
+      document.querySelectorAll('.preview-item .remove').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.id;
+          uploadedImages = uploadedImages.filter(i => i.id !== id);
+          renderPreviews();
+          if (uploadedImages.length === 0) {
+            previewSection.classList.remove('active');
+            resultSection.classList.remove('active');
+          }
+        };
+      });
+
+      previewSection.classList.toggle('active', uploadedImages.length > 0);
+    }
+
+    // Drag & Drop
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    // Paste from clipboard
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const files = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) files.push(blob);
+        }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        handleFiles(files);
+        showToast(`✅ 粘贴了 ${files.length} 张截图`, 'success');
+      }
+    });
+
+    document.getElementById('clear-all').addEventListener('click', () => {
+      uploadedImages = [];
+      renderPreviews();
+      resultSection.classList.remove('active');
+    });
+
+    // ==================== OCR ====================
+    async function loadTesseract() {
+      if (tesseractLoaded) return;
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js';
+        script.onload = () => {
+          tesseractLoaded = true;
+          resolve();
+        };
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function doOCR() {
+      await loadTesseract();
+      if (!tesseractWorker) {
+        tesseractWorker = await Tesseract.createWorker('chi_sim+eng');
+      }
+
+      const results = [];
+      for (let i = 0; i < uploadedImages.length; i++) {
+        const img = uploadedImages[i];
+        if (img.ocrText) {
+          results.push(img.ocrText);
+          continue;
+        }
+        const { data: { text } } = await tesseractWorker.recognize(img.dataUrl);
+        img.ocrText = text;
+        results.push(text);
+      }
+      return results;
+    }
+
+    // ==================== Hermes API ====================
+    async function callHermesVision(images, systemPrompt, stylePrompt) {
+      const apiUrl = document.getElementById('api-url').value.trim().replace(/\/$/, '');
+      const apiKey = document.getElementById('api-key').value.trim();
+      const model = document.getElementById('model-name').value.trim() || undefined;
+
+      const userContent = [
+        { type: 'text', text: stylePrompt + '\n\n以下是我的持仓截图，请帮我做仓位分析：' }
+      ];
+      images.forEach(img => {
+        userContent.push({
+          type: 'image_url',
+          image_url: { url: img.dataUrl }
+        });
+      });
+
+      const body = {
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent }
+        ],
+        stream: true
+      };
+      if (model) body.model = model;
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+      const resp = await fetch(`${apiUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${errText}`);
+      }
+      return resp.body;
+    }
+
+    async function callHermesText(ocrTexts, systemPrompt, stylePrompt) {
+      const apiUrl = document.getElementById('api-url').value.trim().replace(/\/$/, '');
+      const apiKey = document.getElementById('api-key').value.trim();
+      const model = document.getElementById('model-name').value.trim() || undefined;
+
+      const combinedText = ocrTexts.map((t, i) => `=== 截图 ${i+1} ===\n${t}`).join('\n\n');
+
+      const body = {
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: stylePrompt + '\n\n以下是我的持仓截图通过 OCR 提取的文字，请帮我做仓位分析：\n\n' + combinedText }
+        ],
+        stream: true
+      };
+      if (model) body.model = model;
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+
+      const resp = await fetch(`${apiUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${errText}`);
+      }
+      return resp.body;
+    }
+
+    // ==================== Stream Parser ====================
+    async function readStream(stream) {
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let fullText = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            if (data === '[DONE]') continue;
+            try {
+              const json = JSON.parse(data);
+              const delta = json.choices?.[0]?.delta?.content;
+              if (delta) {
+                fullText += delta;
+                resultContent.innerHTML = marked.parse(fullText);
+              }
+            } catch (e) { /* ignore malformed JSON */ }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      return fullText;
+    }
+
+    // ==================== Analysis ====================
+    async function startAnalysis() {
+      if (isAnalyzing || uploadedImages.length === 0) return;
+
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      const systemPrompt = document.getElementById('system-prompt').value.trim();
+      const selectedStyles = Array.from(
+        document.querySelectorAll('input[name="analysis-style"]:checked')
+      ).map(el => el.value);
+
+      const styleMap = {
+        default: '',
+        conservative: '\n【分析风格偏向】请重点关注风险控制，偏保守，强调下行风险和停损管理。',
+        aggressive: '\n【分析风格偏向】请重点关注收益机会，偏进取，强调增量空间和趋势把握。',
+        sanhuyi: '\n【分析风格：散户乙式·树论与分红再投资】用"树论"框架审视持仓：① 树论核心：每只股票是否像一棵会长果实的树（持续分红/利润）？偶尔有兔子撞上来（牛市/估值变化）只是额外惊喜，不是投资逻辑核心；② 衡量坐标从"股价涨跌"转变为"股东权益收益率和分红"——持仓有没有用这个坐标衡量？③ 高股息优先：是否关注分红回报而非股价波动？分红是否持续再投入以积累股份？④ 长期视野：每只持仓的逻辑是"未来十年比较清楚"吗，还是只是预测下一季度？⑤ 绝不加杠杆：加杠杆意味着笃定某股票在确定时间前必涨，这是不可能的；⑥ 生活目标：投资能否让你"状态笃定，表情轻松，举止从容"，而不是天天盯盘？请用树论视角评估持仓质量。',
+        duan: '\n【分析风格：段永平式·大道无形】按"买股票就是买公司"的框架审视持仓：① 每只股票的公司有没有清晰的商业模式和企业文化——好马（赛道）+好骑师（管理层）是基本门槛；② 是否符合"不为清单"三铁律——有没有做空仓位、加杠杆、持有自己根本不懂的公司？③ 如果持有人真正看懂了这家公司，会压根不想卖吗？④ 持有是否足够集中和长期——"20个打孔位还没打完"，核心仓位是否聚焦在最确定的2-3只？请先评估商业模式和企业文化，再评估仓位合理性，不懂的行业直接提示风险。',
+        lilu: '\n【分析风格：李录式·现代化价值投资】用喜马拉雅资本的现代化价值投资视角审视持仓：① 独立思考——每只股票的持仓理由是自己研究得出的，还是跟随市场共识？市场共识往往是错的；② 客观理性——如果发现持有逻辑错误，能否像科学家面对新证据一样立刻卖出？③ 能力圈——每只股票是否在持有人真正花时间研究建立的能力圈内？④ 价值投资四基石逐一检验：股票是部分所有权、安全边际、市场先生为你服务、能力圈内操作；⑤ 有无杠杆？杠杆会在下跌时放大恐惧，让人在最应该加仓时被迫减仓。请以"科学家求真"的态度客观评估，不要为持仓辩护。',
+        guan: '\n【分析风格：管我财式·低估逆向平均赢】用港股烟蒂捡拾者的格雷厄姆-施洛斯框架审视持仓：① 每只股票的PB是否足够低（核心指标，无视PE）？价格是否低于清算价值或历史新低？② 持仓是否足够分散（目标100+只，实现"平均赢"而非押注单股）？③ 有没有借贷？永不借贷是铁律；④ 有浮亏超过30%的仓位吗？超过30%不加仓是严格风控纪律；⑤ 是否在市场情绪低迷时逆向买入，关注回购和大股东增持信号？⑥ 排雷优先：现金流差、营业额显著下滑的公司一律回避。请按"低估逆向平均赢，排雷排千平常心"逻辑评估，着重检验分散程度和PB水平。',
+        ludingong: '\n【分析风格：超级鹿鼎公式·估值定仓波动降本】用"价值选股·趋势选时·估值定仓·波动降本"框架审视持仓：① 价值选股：每只股票是否有扎实的基本面支撑？② 趋势选时：当前持仓的买入时机是否符合市场趋势方向，还是逆势重仓？③ 估值定仓（核心原则）：仓位轻重是否与当前估值匹配——低估值重仓、高估值轻仓，组合总收益=各持仓权重×涨跌幅，仓位权重与上涨空间同等重要；④ 波动降本：是否利用了市场波动做波段，降低了持仓成本？⑤ 如果有周期股持仓，是否在行业低谷期布局？请重点评估仓位结构与估值的匹配程度，指出高估重仓风险。',
+        graham: '\n【分析风格：格雷厄姆式】用"价值投资之父"的量化安全边际框架审视持仓：① 每只股票是否符合PE<10、PB<1.5、资产负债率<50%的硬指标？② 买入价是否低于净流动资产的三分之二（捡烟蒂标准）？③ 整体持仓是否足够分散（建议30只以上）以对冲单股风险？④ 持有人是否在"市场先生"情绪低谷时建仓，还是追涨买入？请逐项量化评分，不符合的直接点出。',
+        fisher: '\n【分析风格：费雪式】用"成长股投资之父"的定性框架审视持仓：① 每只股票所在公司是否有持续提升的利润率和强大的销售组织？② 管理层是否诚信、有远见、善于培养人才？③ 研发投入是否持续、是否构筑了难以复制的成长壁垒？④ 持有时间够长吗——费雪的优秀公司几乎从不卖出。请重点评估"人和组织"的质地，而不仅仅是数字。',
+        buffett: '\n【分析风格：巴菲特式】用"股神"的护城河框架审视持仓：① 每只股票的公司是否有品牌、成本优势、网络效应或专利等持久护城河？② 是否在持有人的能力圈之内——能否用一句话说清楚这家公司为什么五年后还会更强？③ ROE是否持续高于15%、资本开支是否低、自由现金流是否充沛？④ 是否以合理价格买入了伟大公司，而非以便宜价买入普通公司？请按此框架逐一评估。',
+        munger: '\n【分析风格：芒格式】用"西海岸哲学王"的多元思维模型审视持仓：① 先做逆向推演——这个持仓组合在哪些情景下会严重失败？如何避免？② 是否存在多个负面因素叠加的"lollapalooza效应"风险（如高杠杆+行业下行+管理层问题同时出现）？③ 持有人是否真正承认了自己的无知边界，还是持有了根本不懂的公司？④ 是否在极少数确定性高的机会上集中了足够仓位？请以"先找失败原因"的逆向视角展开分析。',
+        lynch: '\n【分析风格：林奇式】用"公募传奇"的六分法和PEG框架审视持仓：① 把每只股票归类到六种类型之一：缓慢增长型、稳定增长型、快速增长型、周期型、困境反转型、隐蔽资产型——不同类型的分析逻辑和卖出时机完全不同；② PEG（PE/增长率）是否小于1？③ 是否有通过日常消费和生活观察发现的"林奇式"线索？④ 大盘股还是小盘股——林奇认为小公司才有十倍潜力。请按分类分别评估。',
+        soros: '\n【分析风格：索罗斯式】用"金融大鳄"的反身性理论和宏观对冲视角审视持仓：① 当前持仓是否处于某个"盛衰序列"的哪个阶段——趋势形成期、自我强化期还是即将崩溃的顶部？② 参与者的情绪和偏见是否已经在扭曲基本面，形成反身性循环？③ 从宏观层面看（利率、汇率、商品），当前组合的方向是否与大趋势共振还是逆势？④ 如果市场明天证明判断错误，能否立刻认错离场？请以宏观趋势和情绪周期为核心展开分析。',
+        schloss: '\n【分析风格：施洛斯式】用"格雷厄姆最忠实门徒"的纯低估框架审视持仓：① 每只股票PB是否低于1（以低于账面价值买入是底线）？② 负债是否极低——几乎零负债才是真正的安全边际？③ 管理层是否持有相当比例的股份（利益绑定）？④ 持仓是否足够分散（施洛斯通常持有100只以上）？⑤ 是否有足够耐心等待3-5年让价值回归，而不是寻求短期催化剂？估值一旦回归便果断卖出，从不后悔"卖早了"。请逐条对照评估。'
+      };
+      let stylePrompt;
+      if (selectedStyles.length <= 1) {
+        // 单选：原有行为
+        stylePrompt = styleMap[selectedStyles[0] || 'default'] || '';
+      } else {
+        // 多选：播客对谈模式
+        const guestNames = selectedStyles.map(s => MASTER_NAMES[s] || s);
+        const guestList = guestNames.join('、');
+        const guestPhilosophies = selectedStyles.map(s => {
+          const raw = (styleMap[s] || '').replace(/^\n【分析风格[^】]*】/, '').trim();
+          return `**${MASTER_NAMES[s]}的投资哲学**：${raw}`;
+        }).join('\n\n');
+
+        stylePrompt = `\n请以播客访谈文字稿的形式呈现分析，模拟"${guestList}"就这份持仓展开深度讨论。
+
+【各位嘉宾的投资哲学】
+${guestPhilosophies}
+
+【输出格式要求】
+请生成一份播客文字稿，包含以下部分：
+
+🎙️ **开场**：主持人简短介绍嘉宾和本期持仓概况（3-4句话）
+
+💬 **正文讨论**：嘉宾围绕持仓中2-4只最值得关注的标的展开对谈。
+- 每位嘉宾用**自己的语言风格和分析框架**发言，观点要有鲜明个人特色
+- 嘉宾之间可以接话、质疑、反驳，形成真实的观点碰撞
+- 对同一只股票，不同嘉宾可能给出完全不同的判断——忠实呈现分歧，不要强行调和
+- 格式示例：**${guestNames[0]}**：…… / **${guestNames[1]}**：……
+
+🔖 **主持人收尾**：提炼本期对谈的核心共识（若有）和最大分歧点，给听众一个带走的思考`;
+      }
+
+      isAnalyzing = true;
+      analyzeBtn.disabled = true;
+      analyzeBtn.innerHTML = '<span class="spinner"></span> 正在分析...';
+      resultSection.classList.add('active');
+      resultContent.innerHTML = '';
+      statusDot.className = 'status-dot';
+
+      try {
+        let stream;
+        if (mode === 'vision') {
+          stream = await callHermesVision(uploadedImages, systemPrompt, stylePrompt);
+        } else {
+          ocrLoading.classList.add('active');
+          const ocrTexts = await doOCR();
+          ocrLoading.classList.remove('active');
+          stream = await callHermesText(ocrTexts, systemPrompt, stylePrompt);
+        }
+
+        await readStream(stream);
+        statusDot.classList.add('done');
+        showToast('✅ 分析完成', 'success');
+      } catch (err) {
+        statusDot.classList.add('error');
+        const isFileProtocol = window.location.protocol === 'file:';
+        const hint = isFileProtocol
+          ? `直接打开文件模式下遇到网络错误，通常是 CORS 跨域限制。请改用 <code>python3 serve.py</code> 启动本地服务器，再访问 <code>http://localhost:8080</code>。也请确认 <code>hermes gateway</code> 已启动。`
+          : `请检查：1) 是否已运行 <code>python3 serve.py</code> 启动本地服务器  2) Hermes gateway 是否已启动（<code>hermes gateway</code>）  3) 配置面板中的 API 地址和 Key 是否正确`;
+        resultContent.innerHTML = `<p style="color:var(--error)">❌ 调用失败：${err.message}</p><p style="color:var(--text-secondary);font-size:13px">${hint}</p>`;
+        showToast('❌ 分析失败: ' + err.message, 'error');
+      } finally {
+        isAnalyzing = false;
+        analyzeBtn.disabled = false;
+        analyzeBtn.innerHTML = '🚀 开始仓位分析';
+        ocrLoading.classList.remove('active');
+      }
+    }
+
+    analyzeBtn.addEventListener('click', startAnalysis);
+
+    // ==================== Result Actions ====================
+    document.getElementById('copy-result').addEventListener('click', async () => {
+      const text = resultContent.innerText;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('✅ 已复制到剪贴板', 'success');
+      } catch {
+        showToast('❌ 复制失败', 'error');
+      }
+    });
+
+    document.getElementById('save-md').addEventListener('click', () => {
+      const text = resultContent.innerText;
+      const blob = new Blob([text], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `持仓分析_${new Date().toLocaleDateString().replace(/\//g,'-')}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('✅ 已下载 Markdown 文件', 'success');
+    });
+
+    document.getElementById('save-image').addEventListener('click', async () => {
+      if (!resultContent.innerText.trim()) {
+        showToast('❌ 暂无分析结果', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('save-image');
+      btn.disabled = true;
+      btn.textContent = '⏳ 生成中...';
+
+      // 懒加载 html2canvas
+      if (!window.html2canvas) {
+        try {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        } catch {
+          showToast('❌ 库加载失败，请检查网络', 'error');
+          btn.disabled = false;
+          btn.textContent = '🖼️ 生成长图';
+          return;
+        }
+      }
+
+      // 构建离屏容器
+      const container = document.createElement('div');
+      container.style.cssText = 'position:fixed;left:-9999px;top:0;width:720px;background:#0a0a0f;padding:40px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#e8e8f0;line-height:1.8;box-sizing:border-box;';
+      container.innerHTML = `
+        <div style="border-bottom:1px solid #2a2a4a;padding-bottom:20px;margin-bottom:28px;">
+          <div style="font-size:22px;font-weight:700;color:#3b82f6;margin-bottom:6px;">自选股持仓分析</div>
+          <div style="font-size:13px;color:#9ca3af;">${new Date().toLocaleString('zh-CN')} · Powered by Hermes Agent</div>
+        </div>
+        <div style="font-size:14px;line-height:1.8;color:#e8e8f0;">${resultContent.innerHTML}</div>
+        <div style="border-top:1px solid #2a2a4a;padding-top:16px;margin-top:28px;font-size:12px;color:#6b7280;text-align:center;">所有分析仅供参考，不构成投资建议</div>
+      `;
+      document.body.appendChild(container);
+
+      // 内联 Markdown 渲染样式（html2canvas 不读外部 CSS）
+      const applyStyles = (sel, styles) =>
+        container.querySelectorAll(sel).forEach(el => Object.assign(el.style, styles));
+
+      applyStyles('h1', { fontSize:'20px', fontWeight:'600', margin:'16px 0 8px', color:'#e8e8f0' });
+      applyStyles('h2', { fontSize:'18px', fontWeight:'600', margin:'16px 0 8px', color:'#e8e8f0' });
+      applyStyles('h3', { fontSize:'16px', fontWeight:'600', margin:'16px 0 8px', color:'#e8e8f0' });
+      applyStyles('p',  { marginBottom:'12px' });
+      applyStyles('ul, ol', { paddingLeft:'24px', marginBottom:'12px' });
+      applyStyles('li', { marginBottom:'4px' });
+      applyStyles('strong', { color:'#e8e8f0', fontWeight:'600' });
+      applyStyles('blockquote', { borderLeft:'3px solid #3b82f6', paddingLeft:'16px', color:'#9ca3af', marginBottom:'12px' });
+      applyStyles('table', { width:'100%', borderCollapse:'collapse', marginBottom:'12px', fontSize:'13px' });
+      applyStyles('th, td', { border:'1px solid #2a2a4a', padding:'8px 12px', textAlign:'left' });
+      applyStyles('th', { background:'#13131f', fontWeight:'600' });
+      applyStyles('pre', { background:'#13131f', padding:'16px', borderRadius:'8px', marginBottom:'12px', fontSize:'13px', whiteSpace:'pre-wrap', wordBreak:'break-all' });
+      container.querySelectorAll('code').forEach(el => {
+        if (el.parentElement.tagName !== 'PRE') {
+          Object.assign(el.style, { background:'#13131f', padding:'2px 6px', borderRadius:'4px', fontFamily:'monospace', fontSize:'12px' });
+        }
+      });
+
+      try {
+        const canvas = await html2canvas(container, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#0a0a0f',
+          logging: false
+        });
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `持仓分析_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.png`;
+        a.click();
+        showToast('✅ 长图已下载', 'success');
+      } catch (e) {
+        showToast('❌ 生成失败: ' + e.message, 'error');
+      } finally {
+        document.body.removeChild(container);
+        btn.disabled = false;
+        btn.textContent = '🖼️ 生成长图';
+      }
+    });
+
+    // ==================== UI Helpers ====================
+    configToggle.addEventListener('click', () => {
+      configToggle.classList.toggle('open');
+      configPanel.classList.toggle('open');
+    });
+
+    document.getElementById('save-config').addEventListener('click', saveConfig);
+    document.getElementById('reset-config').addEventListener('click', resetConfig);
+
+    // ==================== Health Check ====================
+    const healthResults = document.getElementById('health-results');
+    const healthDot = document.getElementById('health-dot');
+    const healthBtnText = document.getElementById('health-btn-text');
+    const healthBtn = document.getElementById('health-check-btn');
+
+    function setHealthItem(id, status, msg) {
+      const s = document.getElementById(id + '-s');
+      const m = document.getElementById(id + '-m');
+      s.className = 'status ' + status;
+      m.textContent = msg;
+    }
+
+    async function runHealthCheck() {
+      healthBtn.disabled = true;
+      healthBtnText.textContent = '检测中...';
+      healthResults.classList.add('open');
+
+      const apiUrl = document.getElementById('api-url').value.trim().replace(/\/$/, '');
+      const apiKey = document.getElementById('api-key').value.trim();
+      const modelName = document.getElementById('model-name').value.trim();
+
+      // Reset states
+      setHealthItem('h-conn', '', '检测中...');
+      setHealthItem('h-auth', '', '检测中...');
+      setHealthItem('h-cors', '', '检测中...');
+      setHealthItem('h-vision', '', '检测中...');
+      document.getElementById('health-summary').textContent = '';
+
+      let connOk = false, authOk = false, corsOk = false, visionOk = false;
+      let models = [];
+
+      // 1. Connection + CORS + Auth (all in one fetch)
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+        const resp = await fetch(`${apiUrl}/v1/models`, { method: 'GET', headers });
+
+        if (resp.ok) {
+          connOk = true;
+          corsOk = true;
+          authOk = true;
+          const data = await resp.json();
+          models = data.data || data.models || [];
+          setHealthItem('h-conn', 'ok', '连通正常');
+          setHealthItem('h-cors', 'ok', 'CORS 已配置');
+          setHealthItem('h-auth', 'ok', apiKey ? 'Key 验证通过' : '未设置 Key（无密码模式）');
+        } else if (resp.status === 401 || resp.status === 403) {
+          connOk = true;
+          corsOk = true;
+          setHealthItem('h-conn', 'ok', '连通正常');
+          setHealthItem('h-cors', 'ok', 'CORS 已配置');
+          setHealthItem('h-auth', 'err', `Key 无效 (HTTP ${resp.status})`);
+          authOk = false;
+        } else {
+          connOk = true;
+          corsOk = true;
+          setHealthItem('h-conn', 'ok', '连通正常');
+          setHealthItem('h-cors', 'ok', 'CORS 已配置');
+          setHealthItem('h-auth', 'warn', `非标准响应 (HTTP ${resp.status})`);
+          authOk = false;
+        }
+      } catch (err) {
+        if (err.name === 'TypeError' && err.message.includes('fetch')) {
+          setHealthItem('h-conn', 'err', '无法连接，请检查 API 地址和网络');
+          setHealthItem('h-cors', 'err', '未知（连通失败）');
+          setHealthItem('h-auth', 'err', '未知（连通失败）');
+        } else {
+          setHealthItem('h-conn', 'err', err.message);
+          setHealthItem('h-cors', 'err', '未知');
+          setHealthItem('h-auth', 'err', '未知');
+        }
+      }
+
+      // 2. Vision support check
+      if (!connOk) {
+        setHealthItem('h-vision', 'err', '无法检测（连通失败）');
+      } else if (models.length > 0) {
+        const visionModels = ['gpt-4o', 'claude-3', 'claude-sonnet', 'gemini', 'qwen-vl', 'yi-vl', 'internvl', 'llava'];
+        const hasVision = models.some(m => {
+          const id = (m.id || m.name || '').toLowerCase();
+          return visionModels.some(vm => id.includes(vm));
+        });
+        const userModel = modelName.toLowerCase();
+        const userModelHasVision = visionModels.some(vm => userModel.includes(vm));
+
+        if (userModel) {
+          if (userModelHasVision) {
+            setHealthItem('h-vision', 'ok', `当前模型 ${modelName} 支持图片输入`);
+            visionOk = true;
+          } else {
+            setHealthItem('h-vision', 'warn', `当前模型 ${modelName} 可能不支持图片，建议切换到文本模式`);
+            visionOk = false;
+          }
+        } else if (hasVision) {
+          setHealthItem('h-vision', 'ok', '检测到支持 Vision 的模型，可使用智能模式');
+          visionOk = true;
+        } else {
+          setHealthItem('h-vision', 'warn', '未检测到支持图片输入的模型，建议切换到文本模式');
+          visionOk = false;
+        }
+      } else {
+        // Couldn't get model list but connection works - try best guess
+        if (modelName) {
+          const visionModels = ['gpt-4o', 'claude-3', 'claude-sonnet', 'gemini', 'qwen-vl', 'yi-vl', 'internvl', 'llava'];
+          const userModelHasVision = visionModels.some(vm => modelName.toLowerCase().includes(vm));
+          if (userModelHasVision) {
+            setHealthItem('h-vision', 'ok', `按名称判断 ${modelName} 支持图片输入`);
+            visionOk = true;
+          } else {
+            setHealthItem('h-vision', 'warn', `按名称判断 ${modelName} 可能不支持图片`);
+            visionOk = false;
+          }
+        } else {
+          setHealthItem('h-vision', 'warn', '无法获取模型列表，请手动确认模型是否支持 Vision');
+          visionOk = false;
+        }
+      }
+
+      // Summary
+      const summaryEl = document.getElementById('health-summary');
+      if (connOk && authOk && corsOk && visionOk) {
+        healthDot.className = 'dot ok';
+        healthBtnText.textContent = '检测通过';
+        summaryEl.textContent = '✅ 环境就绪，可以使用智能模式（直接传图）进行分析。';
+      } else if (connOk && authOk && corsOk && !visionOk) {
+        healthDot.className = 'dot warn';
+        healthBtnText.textContent = '部分通过';
+        summaryEl.textContent = '⚠️ 连接正常，但当前模型可能不支持图片输入。建议使用文本模式（OCR 提取后分析）。';
+      } else if (connOk && !authOk) {
+        healthDot.className = 'dot warn';
+        healthBtnText.textContent = '认证异常';
+        summaryEl.textContent = '⚠️ API 可连通但认证失败，请检查 API Key 是否正确，或确认 Hermes 是否设置了密码。';
+      } else {
+        healthDot.className = 'dot err';
+        healthBtnText.textContent = '连接失败';
+        summaryEl.textContent = '❌ 无法连接到 Hermes，请检查：1) 是否已运行 python3 serve.py 启动本地服务器  2) 是否已运行 hermes gateway 启动 Hermes  3) 网络是否正常';
+      }
+
+      healthBtn.disabled = false;
+    }
+
+    healthBtn.addEventListener('click', runHealthCheck);
+
+    function showToast(msg, type) {
+      toast.textContent = msg;
+      toast.className = 'toast ' + type;
+      requestAnimationFrame(() => toast.classList.add('show'));
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // ==================== Init ====================
+    loadConfig();
+    updateStyleCount();
+    marked.setOptions({ breaks: true, gfm: true });
+  </script>
+</body>
+</html>
